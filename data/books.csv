@@ -1,0 +1,13 @@
+isbn,title,author,category,total_copies,available_copies
+9780000000011,Introduction to Python Programming,R. Kapoor,Computer Science,3,2
+9780000000028,Data Structures Using C,S. Mehta,Computer Science,2,2
+9780000000035,Web Development: HTML CSS and JavaScript,A. Gupta,Computer Science,2,1
+9780000000042,Digital Logic Design,M. Patel,Electronics,2,2
+9780000000059,Calculus for Engineers,P. Singh,Mathematics,3,3
+9780000000066,Discrete Mathematics,L. Iyer,Mathematics,2,2
+9780000000073,Electromagnetism and Mechanics,N. Rao,Physics,2,1
+9780000000080,Engineering Mechanics,K. Joshi,Physics,1,0
+9780000000097,The Lost Monsoon,T. Das,Fiction,2,2
+9780000000103,Stars and Galaxies: An Introduction,E. Nair,Astronomy,2,2
+9780000000110,Concise English Dictionary,Editorial Board,Reference,1,1
+9780000000127,Principles of Management,V. Reddy,Business,2,1
