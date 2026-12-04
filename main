@@ -1,0 +1,529 @@
+import csv
+from datetime import datetime, timedelta, date
+
+BOOKS_FILE = "books.csv"
+TRANSACTIONS_FILE = "transactions.csv"
+
+DATE_FORMAT = "%d-%m-%Y"
+LOAN_DAYS = 14
+FINE_PER_DAY = 2
+MAX_BOOKS = 3
+
+BOOK_FIELDS = [
+    "book_id", "title", "author", "category",
+    "total_copies", "available_copies"
+]
+
+TRANS_FIELDS = [
+    "trans_id", "member_id", "book_id", "issue_date",
+    "due_date", "return_date", "fine"
+]
+
+
+# ---------------- FILE HANDLING ----------------
+
+def create_file(filename, fields):
+    try:
+        with open(filename, "x", newline="") as file:
+            writer = csv.DictWriter(file, fieldnames=fields)
+            writer.writeheader()
+    except FileExistsError:
+        pass
+
+
+def load_books():
+    books = {}
+
+    create_file(BOOKS_FILE, BOOK_FIELDS)
+
+    try:
+        with open(BOOKS_FILE, "r", newline="") as file:
+            reader = csv.DictReader(file)
+
+            for row in reader:
+                book_id = row["book_id"]
+
+                books[book_id] = {
+                    "title": row["title"],
+                    "author": row["author"],
+                    "category": row["category"],
+                    "total": int(row["total_copies"]),
+                    "available": int(row["available_copies"])
+                }
+
+    except (ValueError, KeyError):
+        print("Error: Invalid data in books.csv")
+        raise SystemExit
+
+    return books
+
+
+def save_books(books):
+    with open(BOOKS_FILE, "w", newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=BOOK_FIELDS)
+        writer.writeheader()
+
+        for book_id, info in books.items():
+            writer.writerow({
+                "book_id": book_id,
+                "title": info["title"],
+                "author": info["author"],
+                "category": info["category"],
+                "total_copies": info["total"],
+                "available_copies": info["available"]
+            })
+
+
+def load_transactions():
+    transactions = []
+
+    create_file(TRANSACTIONS_FILE, TRANS_FIELDS)
+
+    with open(TRANSACTIONS_FILE, "r", newline="") as file:
+        reader = csv.DictReader(file)
+
+        for row in reader:
+            transactions.append(row)
+
+    return transactions
+
+
+def save_transactions(transactions):
+    with open(TRANSACTIONS_FILE, "w", newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=TRANS_FIELDS)
+        writer.writeheader()
+        writer.writerows(transactions)
+
+
+# ---------------- INPUT FUNCTIONS ----------------
+
+def read_date(prompt):
+    while True:
+        text = input(
+            prompt + " (DD-MM-YYYY, Enter for today): "
+        ).strip()
+
+        if text == "":
+            return date.today()
+
+        try:
+            return datetime.strptime(text, DATE_FORMAT).date()
+
+        except ValueError:
+            print("Invalid date! Please use DD-MM-YYYY.")
+
+
+def read_positive_int(prompt):
+    while True:
+        try:
+            number = int(input(prompt))
+
+            if number > 0:
+                return number
+
+            print("Number must be greater than 0.")
+
+        except ValueError:
+            print("Please enter a valid whole number.")
+
+
+def to_date(text):
+    return datetime.strptime(text, DATE_FORMAT).date()
+
+
+# ---------------- VIEW BOOKS ----------------
+
+def show_books(books):
+    if not books:
+        print("No books available.")
+        return
+
+    print("\n{:<8} {:<30} {:<20} {:<15} {:<10}".format(
+        "ID", "Title", "Author", "Category", "Stock"
+    ))
+
+    print("-" * 85)
+
+    for book_id, info in books.items():
+        stock = str(info["available"]) + "/" + str(info["total"])
+
+        note = " LOW STOCK" if info["available"] <= 1 else ""
+
+        print("{:<8} {:<30} {:<20} {:<15} {:<10}{}".format(
+            book_id,
+            info["title"][:29],
+            info["author"][:19],
+            info["category"][:14],
+            stock,
+            note
+        ))
+
+
+# ---------------- ADD BOOK ----------------
+
+def add_book(books):
+    book_id = input("Book ID: ").strip().upper()
+
+    if not book_id:
+        print("Book ID cannot be empty.")
+        return
+
+    if book_id in books:
+        print("Book already exists:", books[book_id]["title"])
+
+        extra = read_positive_int("Copies to add: ")
+
+        books[book_id]["total"] += extra
+        books[book_id]["available"] += extra
+
+    else:
+        title = input("Title: ").strip()
+        author = input("Author: ").strip()
+        category = input("Category: ").strip().title()
+
+        if not title or not author or not category:
+            print("All fields are required.")
+            return
+
+        copies = read_positive_int("Number of copies: ")
+
+        books[book_id] = {
+            "title": title,
+            "author": author,
+            "category": category,
+            "total": copies,
+            "available": copies
+        }
+
+    save_books(books)
+    print("Book added successfully!")
+
+
+# ---------------- ISSUE BOOK ----------------
+
+def issue_book(books, transactions):
+    member_id = input("Member ID: ").strip().upper()
+    book_id = input("Book ID: ").strip().upper()
+
+    if not member_id:
+        print("Member ID cannot be empty.")
+        return
+
+    if book_id not in books:
+        print("Invalid Book ID.")
+        return
+
+    if books[book_id]["available"] <= 0:
+        print("Book is not available.")
+        return
+
+    books_held = 0
+
+    for record in transactions:
+
+        if (record["member_id"] == member_id
+                and record["return_date"] == ""):
+
+            books_held += 1
+
+            if record["book_id"] == book_id:
+                print("Member already has this book.")
+                return
+
+    if books_held >= MAX_BOOKS:
+        print("Maximum limit of 3 books reached.")
+        return
+
+    issue_date = read_date("Issue date")
+    due_date = issue_date + timedelta(days=LOAN_DAYS)
+
+    # Generate unique transaction ID
+    max_id = 0
+
+    for record in transactions:
+        try:
+            number = int(record["trans_id"][1:])
+            max_id = max(max_id, number)
+        except (ValueError, IndexError):
+            pass
+
+    trans_id = "T" + str(max_id + 1).zfill(3)
+
+    transactions.append({
+        "trans_id": trans_id,
+        "member_id": member_id,
+        "book_id": book_id,
+        "issue_date": issue_date.strftime(DATE_FORMAT),
+        "due_date": due_date.strftime(DATE_FORMAT),
+        "return_date": "",
+        "fine": "0"
+    })
+
+    books[book_id]["available"] -= 1
+
+    save_books(books)
+    save_transactions(transactions)
+
+    print("\nBook issued successfully!")
+    print("Title:", books[book_id]["title"])
+    print("Member:", member_id)
+    print("Due date:", due_date.strftime(DATE_FORMAT))
+
+
+# ---------------- CALCULATE FINE ----------------
+
+def calculate_fine(due_date, return_date):
+    late_days = (return_date - due_date).days
+
+    if late_days > 0:
+        return late_days * FINE_PER_DAY
+
+    return 0
+
+
+# ---------------- RETURN BOOK ----------------
+
+def return_book(books, transactions):
+    member_id = input("Member ID: ").strip().upper()
+    book_id = input("Book ID: ").strip().upper()
+
+    if book_id not in books:
+        print("Invalid Book ID.")
+        return
+
+    found = None
+
+    for record in transactions:
+        if (record["member_id"] == member_id
+                and record["book_id"] == book_id
+                and record["return_date"] == ""):
+
+            found = record
+            break
+
+    if found is None:
+        print("No pending issue found.")
+        return
+
+    return_date = read_date("Return date")
+
+    issue_date = to_date(found["issue_date"])
+
+    if return_date < issue_date:
+        print("Return date cannot be before issue date.")
+        return
+
+    due_date = to_date(found["due_date"])
+
+    fine = calculate_fine(due_date, return_date)
+
+    found["return_date"] = return_date.strftime(DATE_FORMAT)
+    found["fine"] = str(fine)
+
+    books[book_id]["available"] += 1
+
+    save_books(books)
+    save_transactions(transactions)
+
+    print("\nBook returned successfully!")
+    print("Book:", books[book_id]["title"])
+
+    if fine > 0:
+        print("Late days:", (return_date - due_date).days)
+        print("Fine: Rs.", fine)
+    else:
+        print("No fine. Returned on time!")
+
+
+# ---------------- MEMBER HISTORY ----------------
+
+def member_history(books, transactions):
+    member_id = input("Member ID: ").strip().upper()
+
+    total_fine = 0
+    count = 0
+
+    print("\nBorrowing History:", member_id)
+    print("-" * 75)
+
+    for record in transactions:
+
+        if record["member_id"] == member_id:
+            count += 1
+
+            title = books.get(
+                record["book_id"],
+                {"title": "Unknown book"}
+            )["title"]
+
+            status = record["return_date"]
+
+            if status == "":
+                status = "Not returned"
+
+            print(
+                "{} | {} | Issued: {} | Returned: {} | Fine: Rs.{}".format(
+                    record["trans_id"],
+                    title,
+                    record["issue_date"],
+                    status,
+                    record["fine"]
+                )
+            )
+
+            total_fine += int(record["fine"])
+
+    if count == 0:
+        print("No records found.")
+
+    else:
+        print("\nTotal books borrowed:", count)
+        print("Total fines: Rs.", total_fine)
+
+
+# ---------------- OVERDUE LIST ----------------
+
+def overdue_list(books, transactions):
+    check_date = read_date("Check overdue as on")
+
+    overdue = []
+
+    for record in transactions:
+
+        if record["return_date"] == "":
+            due_date = to_date(record["due_date"])
+
+            late_days = (check_date - due_date).days
+
+            if late_days > 0:
+
+                title = books.get(
+                    record["book_id"],
+                    {"title": "Unknown book"}
+                )["title"]
+
+                overdue.append((
+                    late_days,
+                    record["member_id"],
+                    title,
+                    record["due_date"]
+                ))
+
+    if not overdue:
+        print("No overdue books.")
+        return
+
+    overdue.sort(reverse=True)
+
+    print("\nOVERDUE BOOKS")
+    print("-" * 75)
+
+    total = 0
+
+    for late_days, member_id, title, due in overdue:
+
+        fine = late_days * FINE_PER_DAY
+        total += fine
+
+        print(
+            "Member: {} | Book: {} | Due: {} | "
+            "Late: {} days | Fine: Rs.{}".format(
+                member_id, title, due, late_days, fine
+            )
+        )
+
+    print("\nTotal pending fine: Rs.", total)
+
+
+# ---------------- CATEGORY STATISTICS ----------------
+
+def category_trends(books, transactions):
+    if not transactions:
+        print("No transactions yet.")
+        return
+
+    counts = {}
+
+    for record in transactions:
+
+        book_id = record["book_id"]
+
+        category = books.get(
+            book_id,
+            {"category": "Unknown"}
+        )["category"]
+
+        counts[category] = counts.get(category, 0) + 1
+
+    ranking = sorted(
+        counts.items(),
+        key=lambda item: item[1],
+        reverse=True
+    )
+
+    print("\nMOST BORROWED CATEGORIES")
+    print("-" * 40)
+
+    for category, number in ranking:
+        print(category, ":", number)
+
+    print(
+        "\nMost popular category:",
+        ranking[0][0],
+        "with",
+        ranking[0][1],
+        "issues"
+    )
+
+
+# ---------------- MAIN MENU ----------------
+
+def main():
+    books = load_books()
+    transactions = load_transactions()
+
+    while True:
+
+        print("\n===== LIBRARY MANAGEMENT SYSTEM =====")
+        print("1. View all books")
+        print("2. Add book / add copies")
+        print("3. Issue a book")
+        print("4. Return a book and calculate fine")
+        print("5. Member borrowing history")
+        print("6. Overdue borrowers list")
+        print("7. Most borrowed categories")
+        print("8. Exit")
+
+        choice = input("Enter your choice (1-8): ").strip()
+
+        if choice == "1":
+            show_books(books)
+
+        elif choice == "2":
+            add_book(books)
+
+        elif choice == "3":
+            issue_book(books, transactions)
+
+        elif choice == "4":
+            return_book(books, transactions)
+
+        elif choice == "5":
+            member_history(books, transactions)
+
+        elif choice == "6":
+            overdue_list(books, transactions)
+
+        elif choice == "7":
+            category_trends(books, transactions)
+
+        elif choice == "8":
+            print("Thank you. Goodbye!")
+            break
+
+        else:
+            print("Invalid choice. Enter a number from 1 to 8.")
+
+
+if __name__ == "__main__":
+    main()
