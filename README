@@ -1,0 +1,154 @@
+# Library Book Fine & Inventory Management System
+
+A simple, menu-driven library system written in Python. It keeps the book
+catalogue and stock levels up to date, registers members, records book issues
+and returns, calculates overdue fines from due dates, keeps each member's
+borrowing history and produces basic reports.
+
+Developed for the course **Computational Thinking and Programming (2026CSAE100)**
+as a group Python project.
+
+---
+
+## Features
+
+| Area | What the system does |
+|------|----------------------|
+| Inventory | Add new titles, add copies, remove lost or damaged copies, search by title, author or category |
+| Members | Register members with a unique member ID |
+| Circulation | Issue a book (with a due date) and return a book |
+| Fines | Overdue fine = days late x fine per day, calculated with Python's `datetime` module |
+| History | Full borrowing history for each member (returned and still-out books) |
+| Reports | Overdue borrowers with their fines, most-borrowed categories, low-stock books |
+| Storage | All data saved in three CSV files, loaded automatically at start-up |
+
+## Requirements
+
+* Python 3 (developed and tested with Python 3.12)
+* No third-party packages. Only the Python standard library is used.
+
+## How to run
+
+Clone the repository, then open a terminal in the project folder and start the program:
+
+```bash
+git clone <repository-url>
+cd <repository-folder>
+python main.py
+```
+
+## How to run the tests
+
+```bash
+python -m unittest discover tests -v
+```
+
+All 27 tests should pass. The tests check the issue and return rules, the fine
+calculation, the overdue logic, the reports, saving and loading, and the
+consistency of the sample data.
+
+## Project structure
+
+```
+library_management/
+|-- main.py                  Command-line menu (start the program here)
+|-- library/
+|   |-- __init__.py          Package information
+|   |-- config.py            File paths and library rules (loan period, fine rate...)
+|   |-- storage.py           Reads and writes the CSV files
+|   |-- manager.py           Core logic: books, members, issue, return, fines, queries
+|   `-- reports.py           Overdue, category and low-stock reports
+|-- data/
+|   |-- books.csv            Book catalogue and stock
+|   |-- members.csv          Registered members
+|   `-- transactions.csv     Every issue and return (borrowing history)
+|-- tests/
+|   `-- test_library.py      Unit tests (unittest)
+|-- docs/
+|   |-- Project_Report.pdf   Project report (Milestone 1 and Milestone 2)
+|   `-- Source_Code_Listing.pdf  Printed listing of all source files
+|-- requirements.txt         Dependencies (none beyond the standard library)
+`-- README.md                This file
+```
+
+## Library rules
+
+The rules are set in `library/config.py`. Change them there and the whole system follows.
+
+| Rule | Value |
+|------|-------|
+| Loan period | 14 days |
+| Fine per late day | Rs 5.00 |
+| Maximum books per member at one time | 3 |
+| Low-stock warning | 1 or fewer free copies |
+
+A member cannot borrow the same title twice at the same time, and a book can
+only be issued when at least one copy is free.
+
+## Data files
+
+All files are plain CSV and can be opened in Excel or a text editor.
+Dates use the format `YYYY-MM-DD`.
+
+* **books.csv**: `isbn, title, author, category, total_copies, available_copies`
+* **members.csv**: `member_id, name, department`
+* **transactions.csv**: `txn_id, member_id, isbn, issue_date, due_date, return_date, fine`
+
+A transaction with an empty `return_date` is a book that is still out on loan.
+
+## Example session
+
+```
+Choose an option: 6
+Member ID: M007
+ISBN of the book: 9780000000011
+  Issued (transaction T0012). Please return the book by 16 Dec 2026.
+
+Choose an option: 7
+Member ID: M004
+ISBN of the book: 9780000000073
+  Returned LATE. Fine charged: Rs 40.00
+```
+
+## How the code is organised
+
+* **Nested dictionaries** hold the data in memory:
+  `books[isbn]["available_copies"]`, `members[member_id]["name"]` and
+  `transactions[txn_id]["due_date"]`. Reports build further nested dictionaries,
+  for example `{category: {isbn: times_borrowed}}`.
+* **Dates** are read from the CSV files as text and converted to `datetime`
+  objects. Fines are the number of whole days between the due date and the
+  return date, so a book returned on the due date has no fine.
+* **Separation of concerns:** `storage.py` only deals with files,
+  `manager.py` only deals with library rules, and `main.py` only deals with
+  user input and output. This makes each part easy to test and change.
+* **Errors** that break a rule (for example, no free copies) raise a
+  `LibraryError`. The menu shows the message and the program keeps running.
+
+## Notes
+
+* Fines are worked out using the current system date, so the overdue report
+  changes as time passes. The sample data uses dates from September to
+  December 2026.
+* Fines are recorded when a book is returned. The system does not track
+  payment of fines.
+
+## Limitations
+
+* Command-line only. There is no graphical interface and no login system.
+* One library branch and one user at a time. Two copies of the program
+  running together could overwrite each other's changes.
+* ISBNs are not checked against an online database.
+* There is no renewal, reservation or reminder feature.
+
+## Authors
+
+| Name | Enrollment ID | Role |
+|------|---------------|------|
+| Neerav Tyagi | S26CSEU3346 | [Role] |
+| [Member name] | [ID] | [Role] |
+| [Member name] | [ID] | [Role] |
+
+## License
+
+This project is released under the MIT License. See [LICENSE](LICENSE) for details.
